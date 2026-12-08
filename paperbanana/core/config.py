@@ -142,15 +142,6 @@ class Settings(BaseSettings):
     # Benchmark settings
     benchmark_concurrency: int = 1
 
-    # Prompt settings
-    prompt_dir: Optional[str] = None
-
-    # Caption generation
-    generate_caption: bool = False
-
-    # Benchmark settings
-    benchmark_concurrency: int = 1
-
     # API Keys (loaded from environment)
     google_api_key: Optional[str] = Field(default=None, alias="GOOGLE_API_KEY")
     openrouter_api_key: Optional[str] = Field(default=None, alias="OPENROUTER_API_KEY")
@@ -173,20 +164,6 @@ class Settings(BaseSettings):
         alias="ATLASCLOUD_IMAGE_BASE_URL",
     )
     atlascloud_image_model: Optional[str] = Field(default=None, alias="ATLASCLOUD_IMAGE_MODEL")
-
-    ollama_base_url: str = Field(default="http://localhost:11434/v1", alias="OLLAMA_BASE_URL")
-    ollama_model: Optional[str] = Field(default=None, alias="OLLAMA_MODEL")
-    ollama_json_mode: bool = Field(default=False, alias="OLLAMA_JSON_MODE")
-    openai_local_base_url: str = Field(
-        default="http://localhost:8000/v1",
-        alias="OPENAI_LOCAL_BASE_URL",
-    )
-    openai_local_json_mode: bool = Field(default=False, alias="OPENAI_LOCAL_JSON_MODE")
-
-    # LiteLLM settings
-    litellm_model: Optional[str] = Field(default=None, alias="LITELLM_MODEL")
-    litellm_api_key: Optional[str] = Field(default=None, alias="LITELLM_API_KEY")
-    litellm_api_base: Optional[str] = Field(default=None, alias="LITELLM_API_BASE")
 
     ollama_base_url: str = Field(default="http://localhost:11434/v1", alias="OLLAMA_BASE_URL")
     ollama_model: Optional[str] = Field(default=None, alias="OLLAMA_MODEL")
