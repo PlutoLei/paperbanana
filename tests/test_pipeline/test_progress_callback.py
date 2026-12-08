@@ -173,3 +173,30 @@ async def test_progress_callback_none_is_ignored(tmp_path):
     from pathlib import Path
 
     assert Path(result.image_path).exists()
+
+
+@pytest.mark.asyncio
+async def test_unparseable_critic_reports_unreviewed(tmp_path):
+    """A failed critique must surface as reviewed=False, never as a pass."""
+    events: list[PipelineProgressEvent] = []
+    settings = Settings(
+        output_dir=str(tmp_path / "outputs"),
+        reference_set_path=str(tmp_path / "empty_refs"),
+        refinement_iterations=1,
+        save_iterations=False,
+    )
+    vlm = _MockVLM(responses=["Plan", "Styled", "I cannot evaluate this image."])
+    pipeline = PaperBananaPipeline(settings=settings, vlm_client=vlm, image_gen_fn=_MockImageGen())
+
+    result = await pipeline.generate(
+        GenerationInput(
+            source_context="Minimal context",
+            communicative_intent="Minimal caption",
+            diagram_type=DiagramType.METHODOLOGY,
+        ),
+        progress_callback=events.append,
+    )
+
+    critic_end = next(e for e in events if e.stage == PipelineProgressStage.CRITIC_END)
+    assert critic_end.extra["reviewed"] is False
+    assert result.iterations[-1].critique.summary.startswith("UNREVIEWED")

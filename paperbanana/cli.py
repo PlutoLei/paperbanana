@@ -725,7 +725,9 @@ def generate(
                     else " [green]✓[/green]"
                 )
                 extra = event.extra or {}
-                if extra.get("needs_revision"):
+                if extra.get("reviewed") is False:
+                    console.print("    [red]![/red] [bold red]UNREVIEWED[/bold red]: critic failed")
+                elif extra.get("needs_revision"):
                     console.print(
                         "    [yellow]↻[/yellow] Revision needed: "
                         f"[dim]{extra.get('summary', '')}[/dim]"
@@ -976,7 +978,9 @@ def generate(
                     else " [green]✓[/green]"
                 )
                 extra = event.extra or {}
-                if extra.get("needs_revision"):
+                if extra.get("reviewed") is False:
+                    console.print("    [red]![/red] [bold red]UNREVIEWED[/bold red]: critic failed")
+                elif extra.get("needs_revision"):
                     for s in (extra.get("critic_suggestions") or [])[:3]:
                         console.print(f"    [yellow]↻[/yellow] [dim]{s}[/dim]")
                 else:

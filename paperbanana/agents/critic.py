@@ -114,7 +114,8 @@ class CriticAgent(BaseAgent):
             logger.warning("Critic received None response from VLM")
             return CritiqueResult(reviewed=False)
         data = extract_json(response)
-        if isinstance(data, dict):
+        # A dict without either evaluation field (e.g. {} or {"error": ...}) is not a review
+        if isinstance(data, dict) and ("critic_suggestions" in data or "score" in data):
             score = None
             raw_score = data.get("score")
             if raw_score is not None:

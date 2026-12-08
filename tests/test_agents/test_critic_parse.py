@@ -127,7 +127,7 @@ class TestCriticParseResponse:
 
     def test_unparseable_response_is_marked_unreviewed(self, critic):
         """A failed parse must not read as a pass (same summary as a 10/10 critique)."""
-        for raw in (None, "", '{"critic_suggestions": ["fix', "not json at all"):
+        for raw in (None, "", '{"critic_suggestions": ["fix', "not json at all", "{}", '{"error": "x"}'):
             result = critic._parse_response(raw)
             assert result.reviewed is False
             assert result.summary.startswith("UNREVIEWED")

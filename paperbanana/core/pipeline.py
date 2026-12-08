@@ -679,6 +679,7 @@ class PaperBananaPipeline:
                     iteration=iter_index,
                     extra=_extra(
                         needs_revision=critique.needs_revision,
+                        reviewed=critique.reviewed,
                         summary=critique.summary,
                         critic_suggestions=critique.critic_suggestions[:3],
                     ),
@@ -887,7 +888,9 @@ class PaperBananaPipeline:
                 "seed": seeds[idx - 1],
                 "image_path": image_path,
                 "iterations": len(result["iterations"]),
-                "critic_satisfied": bool(last_critique and not last_critique.needs_revision),
+                "critic_satisfied": bool(
+                    last_critique and last_critique.reviewed and not last_critique.needs_revision
+                ),
                 "budget_exceeded": result["budget_exceeded"],
                 "error": None,
             }
@@ -1173,6 +1176,7 @@ class PaperBananaPipeline:
                     iteration=iter_index,
                     extra={
                         "needs_revision": critique.needs_revision,
+                        "reviewed": critique.reviewed,
                         "summary": critique.summary,
                         "critic_suggestions": critique.critic_suggestions[:3],
                     },
@@ -2585,6 +2589,7 @@ class PaperBananaPipeline:
                     iteration=iter_num,
                     extra={
                         "needs_revision": critique.needs_revision,
+                        "reviewed": critique.reviewed,
                         "summary": critique.summary,
                         "critic_suggestions": critique.critic_suggestions[:3],
                     },

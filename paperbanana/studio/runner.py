@@ -205,7 +205,9 @@ class ProgressLog:
             self.append("Phase 2 — Critic: reviewing…")
         elif st == PipelineProgressStage.CRITIC_END:
             ex = event.extra or {}
-            if ex.get("needs_revision"):
+            if ex.get("reviewed") is False:
+                self.append(f"Phase 2 — Critic: UNREVIEWED (critic failed){sec}")
+            elif ex.get("needs_revision"):
                 self.append(f"Phase 2 — Critic: revision suggested{sec}")
                 for s in (ex.get("critic_suggestions") or [])[:5]:
                     self.append(f"  • {s}")
