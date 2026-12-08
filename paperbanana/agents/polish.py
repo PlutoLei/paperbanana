@@ -1,14 +1,9 @@
-"""Polish Agent: Applies style guidelines to refine existing images.
-
-Two-step process:
-1. Analyze image against a style guide → generate improvement suggestions
-2. Regenerate image with suggestions applied
-
-Ported from PaperBanana-official/agents/polish_agent.py.
-"""
+"""Polish Agent: improves an existing user-supplied figure via style-guided suggestions."""
 
 from __future__ import annotations
 
+import inspect
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -16,233 +11,208 @@ import structlog
 from PIL import Image
 
 from paperbanana.agents.base import BaseAgent
-from paperbanana.core.types import DiagramType, PolishResult
-from paperbanana.core.utils import image_to_base64, load_image, save_image
+from paperbanana.core.utils import load_image, save_image, truncate_text
 from paperbanana.providers.base import ImageGenProvider, VLMProvider
 
 logger = structlog.get_logger()
 
-DIAGRAM_SUGGESTION_PROMPT = """\
-You are a senior art director for NeurIPS 2025. Your task is to critique a diagram \
-against a provided style guide.
-Provide up to 10 concise, actionable improvement suggestions. Focus on aesthetics \
-(color, layout, fonts, icons).
-Directly list the suggestions. Do not use filler phrases like "Based on the style guide...".
-If the diagram is substantially compliant, output "No changes needed".\
-"""
+MAX_SUGGESTIONS = 10
 
-PLOT_SUGGESTION_PROMPT = """\
-You are a senior data visualization expert for NeurIPS 2025. Your task is to critique \
-a plot against a provided style guide.
-Provide up to 10 concise, actionable improvement suggestions. Focus on aesthetics \
-(color, layout, fonts).
-Directly list the suggestions. Do not use filler phrases like "Based on the style guide...".
-If the plot is substantially compliant, output "No changes needed".\
-"""
-
-DIAGRAM_POLISH_PROMPT = """\
-## ROLE
-You are a professional diagram polishing expert for top-tier AI conferences (e.g., NeurIPS 2025).
-
-## TASK
-You are given an existing diagram image and a list of specific improvement suggestions. \
-Your task is to generate a polished version of this diagram by applying these suggestions \
-while preserving the semantic logic and structure of the original diagram.
-
-## OUTPUT
-Generate a polished diagram image that maintains the original content while applying \
-the improvement suggestions.\
-"""
-
-PLOT_POLISH_PROMPT = """\
-## ROLE
-You are a professional plot polishing expert for top-tier AI conferences (e.g., NeurIPS 2025).
-
-## TASK
-You are given an existing statistical plot image and a list of specific improvement \
-suggestions. Your task is to generate a polished version of this plot by applying these \
-suggestions while preserving all the data and quantitative information.
-
-**Important Instructions:**
-1. **Preserve Data:** Do NOT alter any data points, values, or quantitative information.
-2. **Apply Suggestions:** Enhance the visual aesthetics according to the provided suggestions.
-3. **Maintain Accuracy:** Ensure all numerical values and relationships remain accurate.
-4. **Professional Quality:** Ensure the output meets publication standards.
-
-## OUTPUT
-Generate a polished plot image that maintains the original data while applying \
-the improvement suggestions.\
-"""
+# Matches "1. text", "2) text", "- text", "* text", "• text"
+_LIST_ITEM_RE = re.compile(r"^\s*(?:\d+[.)]\s+|[-*•]\s+)(.+?)\s*$")
+_FENCE_RE = re.compile(r"^\s*```[a-zA-Z0-9_-]*\s*$")
 
 
 class PolishAgent(BaseAgent):
-    """Refines existing images by applying style guide suggestions.
+    """Refines an existing figure in two steps.
 
-    Step 1: VLM analyzes the image against a style guide.
-    Step 2: Image gen model produces a polished version.
+    1. ``suggest``: a VLM audits the figure against the venue style guide and
+       returns at most :data:`MAX_SUGGESTIONS` concrete, actionable
+       presentation improvements.
+    2. ``apply``: the suggestions and the original figure are sent to an
+       image-edit capable provider (guided edit) which renders the polished
+       version while preserving the figure's content.
+
+    Prompt templates live in ``prompts/polish/{suggest,apply}.txt``.
     """
 
     def __init__(
         self,
-        vlm_provider: VLMProvider,
         image_gen: ImageGenProvider,
+        vlm_provider: VLMProvider,
         prompt_dir: str = "prompts",
         output_dir: str = "outputs",
-        style_guides_dir: Optional[str] = None,
+        prompt_recorder=None,
+        image_quality: str = "auto",
     ):
-        super().__init__(vlm_provider, prompt_dir)
+        super().__init__(vlm_provider, prompt_dir, prompt_recorder=prompt_recorder)
         self.image_gen = image_gen
         self.output_dir = Path(output_dir)
-        self.style_guides_dir = Path(style_guides_dir) if style_guides_dir else None
+        self.image_quality = image_quality
 
     @property
     def agent_name(self) -> str:
         return "polish"
 
-    async def run(
-        self,
-        image: Image.Image | str,
-        diagram_type: DiagramType = DiagramType.METHODOLOGY,
-        style_guide: Optional[str] = None,
-        style_guide_path: Optional[str] = None,
-        output_path: Optional[str] = None,
-    ) -> PolishResult:
-        """Polish an existing image using style guide analysis.
+    @staticmethod
+    def supports_guided_edit(image_gen: ImageGenProvider) -> bool:
+        """Whether the provider accepts input images for guided editing.
 
-        Args:
-            image: PIL Image or path to the image to polish.
-            diagram_type: Type of diagram (affects suggestion prompts).
-            style_guide: Style guide text (if already loaded).
-            style_guide_path: Path to style guide file (alternative to style_guide).
-            output_path: Where to save the polished image.
-
-        Returns:
-            PolishResult with suggestions, polished image path, etc.
+        Image-edit capable providers declare an ``images`` keyword on
+        ``generate`` (see ``GoogleImagenGen``); the base text-to-image
+        contract does not.
         """
-        # Load image if path provided
-        if isinstance(image, str):
-            image = load_image(image)
+        try:
+            return "images" in inspect.signature(image_gen.generate).parameters
+        except (TypeError, ValueError):
+            return False
 
-        # Load style guide
-        guide_text = self._load_style_guide(diagram_type, style_guide, style_guide_path)
+    def _load_polish_prompt(self, step: str) -> str:
+        """Load a polish prompt template (``suggest`` or ``apply``)."""
+        path = self.prompt_dir / "polish" / f"{step}.txt"
+        if not path.exists():
+            raise FileNotFoundError(f"Prompt template not found: {path}")
+        return path.read_text(encoding="utf-8")
 
-        # Step 1: Generate suggestions
-        logger.info("Polish step 1: generating suggestions", diagram_type=diagram_type.value)
-        suggestions = await self._generate_suggestions(image, guide_text, diagram_type)
-
-        no_changes = not suggestions or "No changes needed" in suggestions
-        if no_changes:
-            logger.info("Polish: no changes needed, returning original image")
-            if output_path is None:
-                output_path = str(self.output_dir / "polished.png")
-            Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-            save_image(image, output_path)
-            return PolishResult(
-                suggestions="No changes needed",
-                polished_image_path=output_path,
-                changed=False,
-            )
-
-        # Step 2: Generate polished image
-        logger.info("Polish step 2: generating polished image", suggestions_length=len(suggestions))
-        polished_path = await self._polish_image(image, suggestions, diagram_type, output_path)
-
-        return PolishResult(
-            suggestions=suggestions,
-            polished_image_path=polished_path,
-            changed=True,
-        )
-
-    async def _generate_suggestions(
+    async def suggest(
         self,
         image: Image.Image,
         style_guide: str,
-        diagram_type: DiagramType,
-    ) -> str:
-        """Step 1: Analyze image against style guide and generate suggestions."""
-        system_prompt = (
-            DIAGRAM_SUGGESTION_PROMPT
-            if diagram_type == DiagramType.METHODOLOGY
-            else PLOT_SUGGESTION_PROMPT
+        max_suggestions: int = MAX_SUGGESTIONS,
+        iteration: int = 1,
+    ) -> list[str]:
+        """Audit *image* against *style_guide* and return actionable suggestions.
+
+        Returns an empty list when the figure already conforms (the VLM
+        answers ``NO_SUGGESTIONS``) or when no list items can be parsed.
+        """
+        template = self._load_polish_prompt("suggest")
+        prompt = self.format_prompt(
+            template,
+            prompt_label=f"polish_suggest_iter_{iteration}",
+            style_guide=style_guide,
+            max_suggestions=max_suggestions,
         )
 
-        user_prompt = (
-            f"Here is the style guide:\n{style_guide}\n\n"
-            "Please analyze the provided image against this style guide and list "
-            "up to 10 specific improvement suggestions to make the image visually "
-            "more appealing. If the image is already perfect, just say 'No changes needed'."
-        )
-
+        logger.info("Running polish suggest step", iteration=iteration)
         response = await self.vlm.generate(
-            prompt=user_prompt,
-            images=[image],
-            system_prompt=system_prompt,
-            temperature=1.0,
-            max_tokens=4096,
-        )
-        return response
-
-    async def _polish_image(
-        self,
-        original_image: Image.Image,
-        suggestions: str,
-        diagram_type: DiagramType,
-        output_path: Optional[str],
-    ) -> str:
-        """Step 2: Generate a polished version of the image with suggestions applied."""
-        polish_prompt = (
-            DIAGRAM_POLISH_PROMPT
-            if diagram_type == DiagramType.METHODOLOGY
-            else PLOT_POLISH_PROMPT
-        )
-
-        prompt = (
-            f"{polish_prompt}\n\n"
-            f"Please polish this image based on the following suggestions:\n\n"
-            f"{suggestions}\n\n"
-            f"Polished Image:"
-        )
-
-        # Use image generation provider to create polished version
-        polished_image = await self.image_gen.generate(
             prompt=prompt,
-            width=getattr(self, '_width', 1792),
-            height=getattr(self, '_height', 1024),
+            images=[image],
+            temperature=0.3,
+            max_tokens=2048,
+        )
+        suggestions = self._parse_suggestions(response, max_suggestions=max_suggestions)
+        logger.info("Polish suggestions ready", count=len(suggestions), iteration=iteration)
+        return suggestions
+
+    async def apply(
+        self,
+        image: Image.Image,
+        suggestions: list[str],
+        output_path: str,
+        iteration: int = 1,
+        aspect_ratio: Optional[str] = None,
+        seed: Optional[int] = None,
+    ) -> str:
+        """Apply *suggestions* to *image* via a guided edit and save the result.
+
+        The original figure and the numbered suggestions both go to the image
+        provider, so the model edits the existing figure instead of
+        regenerating from scratch.
+        """
+        if not self.supports_guided_edit(self.image_gen):
+            raise RuntimeError(
+                f"Image provider '{getattr(self.image_gen, 'name', 'unknown')}' does not "
+                "support guided image editing (no 'images' parameter on generate()). "
+                "Polish mode requires an image-edit capable provider such as 'google'."
+            )
+
+        template = self._load_polish_prompt("apply")
+        numbered = "\n".join(f"{i}. {s}" for i, s in enumerate(suggestions, start=1))
+        prompt = self.format_prompt(
+            template,
+            prompt_label=f"polish_apply_iter_{iteration}",
+            suggestions=numbered,
         )
 
-        if output_path is None:
-            output_path = str(self.output_dir / "polished.png")
-        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-        save_image(polished_image, output_path)
-        logger.info("Polished image saved", path=output_path)
+        logger.info("Running polish apply step", iteration=iteration, suggestions=len(suggestions))
+        polished = await self.image_gen.generate(
+            prompt=prompt,
+            images=[image],
+            width=image.width,
+            height=image.height,
+            seed=seed,
+            aspect_ratio=aspect_ratio,
+            quality=self.image_quality,
+        )
+        save_image(polished, output_path)
+        logger.info("Polished figure saved", path=output_path, iteration=iteration)
         return output_path
 
-    def _load_style_guide(
+    async def run(
         self,
-        diagram_type: DiagramType,
-        style_guide: Optional[str],
-        style_guide_path: Optional[str],
-    ) -> str:
-        """Load the appropriate style guide text."""
-        if style_guide:
-            return style_guide
+        image_path: str,
+        style_guide: str,
+        output_path: Optional[str] = None,
+        iteration: int = 1,
+        aspect_ratio: Optional[str] = None,
+        seed: Optional[int] = None,
+    ) -> tuple[str, list[str]]:
+        """One polish round: suggest improvements, then apply them.
 
-        if style_guide_path:
-            return Path(style_guide_path).read_text(encoding="utf-8")
+        Returns:
+            ``(result_path, suggestions)``. When the VLM finds nothing to
+            improve, the original ``image_path`` is returned unchanged with
+            an empty suggestion list and the apply step is skipped.
+        """
+        image = load_image(image_path)
+        suggestions = await self.suggest(image, style_guide, iteration=iteration)
+        if not suggestions:
+            logger.info("No polish suggestions; figure left unchanged", iteration=iteration)
+            return image_path, []
 
-        # Try default paths
-        if self.style_guides_dir:
-            filename = (
-                "neurips2025_diagram_style_guide.md"
-                if diagram_type == DiagramType.METHODOLOGY
-                else "neurips2025_plot_style_guide.md"
-            )
-            default_path = self.style_guides_dir / filename
-            if default_path.exists():
-                return default_path.read_text(encoding="utf-8")
-
-        # Minimal fallback
-        return (
-            "Follow NeurIPS 2025 publication standards: clean layout, "
-            "consistent color scheme, legible fonts, proper labels."
+        if output_path is None:
+            output_path = str(self.output_dir / f"polished_iter_{iteration}.png")
+        polished_path = await self.apply(
+            image,
+            suggestions,
+            output_path=output_path,
+            iteration=iteration,
+            aspect_ratio=aspect_ratio,
+            seed=seed,
         )
+        return polished_path, suggestions
+
+    @staticmethod
+    def _parse_suggestions(
+        response: str | None, max_suggestions: int = MAX_SUGGESTIONS
+    ) -> list[str]:
+        """Parse a VLM response into a list of suggestion strings.
+
+        Handles numbered lists (``1.`` / ``2)``), bulleted lists
+        (``-`` / ``*`` / ``•``), and fenced output (code fences are
+        stripped). Non-list lines (preamble, prose) are ignored.
+        ``NO_SUGGESTIONS`` yields an empty list.
+        """
+        if not response:
+            return []
+        if "NO_SUGGESTIONS" in response:
+            return []
+
+        suggestions: list[str] = []
+        for line in response.splitlines():
+            if _FENCE_RE.match(line):
+                continue
+            match = _LIST_ITEM_RE.match(line)
+            if not match:
+                continue
+            text = match.group(1).replace("**", "").strip()
+            if text:
+                suggestions.append(text)
+
+        if not suggestions:
+            logger.warning(
+                "Could not parse any suggestions from VLM response",
+                raw_response=truncate_text(response, 500),
+            )
+        return suggestions[:max_suggestions]

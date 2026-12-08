@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Optional
 
@@ -10,7 +9,7 @@ import structlog
 
 from paperbanana.agents.base import BaseAgent
 from paperbanana.core.types import CritiqueResult, DiagramType
-from paperbanana.core.utils import load_image
+from paperbanana.core.utils import extract_json, load_image, truncate_text
 from paperbanana.providers.base import VLMProvider
 
 logger = structlog.get_logger()
@@ -87,16 +86,15 @@ class CriticAgent(BaseAgent):
             except Exception:
                 logger.warning("Prompt recording failed", agent=self.agent_name, label=prompt_label)
 
-        logger.info("Running critic agent", image_path=image_path)
-
+        json_ok = getattr(self.vlm, "supports_json_mode", True)
+        logger.info("Running critic agent", image_path=image_path, json_mode=json_ok)
         response = await self.vlm.generate(
             prompt=prompt,
             images=[image],
             temperature=0.3,
             max_tokens=4096,
-            response_format="json",
+            response_format="json" if json_ok else None,
         )
-
         critique = self._parse_response(response)
         logger.info(
             "Critic evaluation complete",
@@ -107,32 +105,33 @@ class CriticAgent(BaseAgent):
 
     @staticmethod
     def _prompt_label_from_image_path(image_path: str) -> str | None:
-        """Best-effort label (e.g. critic_iter_3) derived from output image filename."""
-        m = re.search(r"(?:diagram|plot)_iter_(\d+)\.", image_path)
-        if not m:
-            return None
-        return f"critic_iter_{m.group(1)}"
+        m = re.search(r"(?:diagram|plot|slide)_iter_(\d+)\.", image_path)
+        return f"critic_iter_{m.group(1)}" if m else None
 
-    def _parse_response(self, response: str) -> CritiqueResult:
-        """Parse the VLM response into a CritiqueResult."""
-        try:
-            data = json.loads(response)
-            raw_score = data.get("score")
+    def _parse_response(self, response: str | None) -> CritiqueResult:
+        """Parse VLM response into a CritiqueResult (score clamped to 0-10)."""
+        if response is None:
+            logger.warning("Critic received None response from VLM")
+            return CritiqueResult(critic_suggestions=[], revised_description=None)
+        data = extract_json(response)
+        if isinstance(data, dict):
             score = None
+            raw_score = data.get("score")
             if raw_score is not None:
                 try:
                     score = max(0.0, min(10.0, float(raw_score)))
                 except (TypeError, ValueError):
                     pass
-            return CritiqueResult(
-                critic_suggestions=data.get("critic_suggestions", []),
-                revised_description=data.get("revised_description"),
-                score=score,
-            )
-        except (json.JSONDecodeError, KeyError) as e:
-            logger.warning("Failed to parse critic response", error=str(e))
-            # Conservative fallback: empty suggestions means no revision needed
-            return CritiqueResult(
-                critic_suggestions=[],
-                revised_description=None,
-            )
+            try:
+                return CritiqueResult(
+                    critic_suggestions=data.get("critic_suggestions", []),
+                    revised_description=data.get("revised_description"),
+                    score=score,
+                )
+            except (KeyError, TypeError) as e:
+                logger.warning("Failed to build CritiqueResult", error=str(e))
+        logger.warning(
+            "Failed to parse critic response as JSON",
+            raw_response=truncate_text(response, 500),
+        )
+        return CritiqueResult(critic_suggestions=[], revised_description=None)

@@ -14,6 +14,11 @@ from paperbanana.providers.base import VLMProvider
 logger = structlog.get_logger()
 
 
+def _uses_fixed_temperature(model: str) -> bool:
+    """Return true when the model only accepts the API default temperature."""
+    return model.lower().startswith("gpt-5")
+
+
 class OpenAIVLM(VLMProvider):
     """VLM provider using the OpenAI Python SDK (async).
 
@@ -26,15 +31,19 @@ class OpenAIVLM(VLMProvider):
         api_key: Optional[str] = None,
         model: str = "gpt-5-chat-latest",
         base_url: str = "https://api.openai.com/v1",
+        json_mode: bool = True,
+        provider_name: str = "openai",
     ):
         self._api_key = api_key
         self._model = model
         self._base_url = base_url
+        self._json_mode = json_mode
+        self._provider_name = provider_name
         self._client = None
 
     @property
     def name(self) -> str:
-        return "openai"
+        return self._provider_name
 
     @property
     def model_name(self) -> str:
@@ -55,6 +64,10 @@ class OpenAIVLM(VLMProvider):
                     "Install with: pip install 'paperbanana[openai]'"
                 )
         return self._client
+
+    @property
+    def supports_json_mode(self) -> bool:
+        return self._json_mode
 
     def is_available(self) -> bool:
         return self._api_key is not None
@@ -91,18 +104,24 @@ class OpenAIVLM(VLMProvider):
         kwargs = {
             "model": self._model,
             "messages": messages,
-            "temperature": temperature,
         }
+        if not _uses_fixed_temperature(self._model):
+            kwargs["temperature"] = temperature
 
-        if response_format == "json":
+        if response_format == "json" and self._json_mode:
             kwargs["response_format"] = {"type": "json_object"}
 
         response = await client.chat.completions.create(**kwargs)
         text = response.choices[0].message.content
 
-        logger.debug(
-            "OpenAI response",
-            model=self._model,
-            usage=getattr(response, "usage", None),
-        )
+        usage = getattr(response, "usage", None)
+        logger.debug("OpenAI response", model=self._model, usage=usage)
+
+        if self.cost_tracker is not None and usage is not None:
+            self.cost_tracker.record_vlm_call(
+                provider=self.name,
+                model=self._model,
+                input_tokens=getattr(usage, "prompt_tokens", 0),
+                output_tokens=getattr(usage, "completion_tokens", 0),
+            )
         return text

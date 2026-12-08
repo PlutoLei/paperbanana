@@ -4,11 +4,12 @@
 # Provider settings
 vlm:
   provider: gemini
-  model: gemini-2.0-flash
+  model: gemini-3.1-flash-lite
 
 image:
   provider: google_imagen
   model: gemini-3-pro-image
+  quality: auto
 
 # Pipeline settings
 pipeline:
@@ -19,6 +20,9 @@ pipeline:
   # optimize_inputs: true     # Preprocess inputs for better generation
   output_resolution: "2k"   # 1k, 2k, 4k
   diagram_type: methodology  # methodology, statistical_plot
+  # venue: neurips          # Venue style pack: built-in (neurips, icml, acl, ieee),
+  #                         # a user pack name (see `paperbanana venues list`), or custom
+  # venue_dir: ~/.config/paperbanana/venues  # User venue pack directory override
 
 # Reference set
 reference:

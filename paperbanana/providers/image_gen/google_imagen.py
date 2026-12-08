@@ -34,9 +34,11 @@ class GoogleImagenGen(ImageGenProvider):
         self,
         api_key: Optional[str] = None,
         model: str = "gemini-3-pro-image",
+        base_url: Optional[str] = None,
     ):
         self._api_key = api_key
         self._model = model
+        self._base_url = base_url
         self._client = None
 
     @property
@@ -50,7 +52,7 @@ class GoogleImagenGen(ImageGenProvider):
     def _get_client(self):
         if self._client is None:
             try:
-                self._client = create_genai_client(self._api_key)
+                self._client = create_genai_client(self._api_key, self._base_url)
             except ImportError:
                 raise ImportError(
                     "google-genai is required for Google Imagen provider. "
@@ -104,13 +106,29 @@ class GoogleImagenGen(ImageGenProvider):
         height: int = 1024,
         seed: Optional[int] = None,
         aspect_ratio: Optional[str] = None,
+        quality: Optional[str] = None,
+        images: Optional[list[Image.Image]] = None,
     ) -> Image.Image:
+        """Generate an image; when ``images`` is given, perform a guided edit.
+
+        Args:
+            images: Optional input images used as the edit base. The model
+                receives them alongside the prompt (image-conditioned
+                generation), which is how polish mode applies suggestions
+                to an existing figure.
+        """
         self._get_client()
 
         if _is_imagen_model(self._model):
+            if images:
+                raise ValueError(
+                    f"Imagen model {self._model} cannot edit input images; "
+                    "use a Gemini image model for guided edits."
+                )
             return await self._generate_imagen(prompt, negative_prompt, width, height)
-        else:
-            return await self._generate_gemini(prompt, negative_prompt, width, height, aspect_ratio)
+        return await self._generate_gemini(
+            prompt, negative_prompt, width, height, aspect_ratio, images
+        )
 
     async def _generate_imagen(
         self,
@@ -163,6 +181,7 @@ class GoogleImagenGen(ImageGenProvider):
         width: int,
         height: int,
         aspect_ratio: Optional[str] = None,
+        images: Optional[list[Image.Image]] = None,
     ) -> Image.Image:
         """Generate image using Gemini API (generate_content with IMAGE modality)."""
         from google.genai import types
@@ -178,13 +197,14 @@ class GoogleImagenGen(ImageGenProvider):
             ),
         )
 
+        contents = [*images, prompt] if images else prompt
         logger.info("Calling Gemini image API", model=self._model)
 
         # Sync SDK call moved off the event loop so concurrent pipelines overlap
         response = await asyncio.to_thread(
             self._client.models.generate_content,
             model=self._model,
-            contents=prompt,
+            contents=contents,
             config=config,
         )
 
@@ -200,13 +220,18 @@ class GoogleImagenGen(ImageGenProvider):
         for part in parts:
             if hasattr(part, "as_image"):
                 try:
-                    return part.as_image()
+                    img = part.as_image()
+                    if self.cost_tracker is not None:
+                        self.cost_tracker.record_image_call(provider=self.name, model=self._model)
+                    return img
                 except Exception:
                     pass
             inline = getattr(part, "inline_data", None)
             if inline and getattr(inline, "data", None):
                 data = inline.data
                 image_bytes = base64.b64decode(data) if isinstance(data, str) else data
+                if self.cost_tracker is not None:
+                    self.cost_tracker.record_image_call(provider=self.name, model=self._model)
                 return Image.open(BytesIO(image_bytes))
 
         logger.error("No image data in Gemini response", model=self._model)
