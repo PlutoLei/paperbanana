@@ -112,7 +112,7 @@ class CriticAgent(BaseAgent):
         """Parse VLM response into a CritiqueResult (score clamped to 0-10)."""
         if response is None:
             logger.warning("Critic received None response from VLM")
-            return CritiqueResult(critic_suggestions=[], revised_description=None)
+            return CritiqueResult(reviewed=False)
         data = extract_json(response)
         if isinstance(data, dict):
             score = None
@@ -134,4 +134,4 @@ class CriticAgent(BaseAgent):
             "Failed to parse critic response as JSON",
             raw_response=truncate_text(response, 500),
         )
-        return CritiqueResult(critic_suggestions=[], revised_description=None)
+        return CritiqueResult(reviewed=False)

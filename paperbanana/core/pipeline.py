@@ -668,7 +668,7 @@ class PaperBananaPipeline:
                     iteration=iter_index,
                     exc_info=True,
                 )
-                critique = CritiqueResult()
+                critique = CritiqueResult(reviewed=False)
             critic_seconds = time.perf_counter() - critic_start
             _emit_progress(
                 progress_callback,
@@ -1162,7 +1162,7 @@ class PaperBananaPipeline:
                     iteration=iter_index,
                     exc_info=True,
                 )
-                critique = CritiqueResult()
+                critique = CritiqueResult(reviewed=False)
             critic_seconds = time.perf_counter() - critic_start
             _emit_progress(
                 progress_callback,
@@ -2574,7 +2574,7 @@ class PaperBananaPipeline:
                     iteration=iter_num,
                     exc_info=True,
                 )
-                critique = CritiqueResult()
+                critique = CritiqueResult(reviewed=False)
             critic_seconds = time.perf_counter() - critic_start
             _emit_progress(
                 progress_callback,

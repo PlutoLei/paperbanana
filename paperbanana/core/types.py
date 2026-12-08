@@ -170,6 +170,10 @@ class CritiqueResult(BaseModel):
         le=10.0,
         description="Overall quality score 0-10 from critic (10 = publication-ready)",
     )
+    reviewed: bool = Field(
+        default=True,
+        description="False when the critic call or its response parsing failed",
+    )
 
     @property
     def needs_revision(self) -> bool:
@@ -177,6 +181,8 @@ class CritiqueResult(BaseModel):
 
     @property
     def summary(self) -> str:
+        if not self.reviewed:
+            return "UNREVIEWED: critic unavailable or unparseable; inspect the image manually."
         if not self.critic_suggestions:
             return "No issues found. Image is publication-ready."
         return "; ".join(self.critic_suggestions[:3])
