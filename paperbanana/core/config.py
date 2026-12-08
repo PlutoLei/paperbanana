@@ -27,7 +27,7 @@ class ImageConfig(BaseSettings):
     """Image generation provider configuration."""
 
     provider: str = "google_imagen"
-    model: str = "gemini-3-pro-image-preview"
+    model: str = "gemini-3-pro-image"
 
 
 class PipelineConfig(BaseSettings):
@@ -68,9 +68,9 @@ class Settings(BaseSettings):
 
     # Provider settings
     vlm_provider: str = Field(default="gemini", alias="VLM_PROVIDER")
-    vlm_model: str = Field(default="gemini-3.1-flash-lite-preview", alias="VLM_MODEL")
+    vlm_model: str = Field(default="gemini-3.1-flash-lite", alias="VLM_MODEL")
     image_provider: str = Field(default="google_imagen", alias="IMAGE_PROVIDER")
-    image_model: str = Field(default="gemini-3-pro-image-preview", alias="IMAGE_MODEL")
+    image_model: str = Field(default="gemini-3-pro-image", alias="IMAGE_MODEL")
 
     # Pipeline settings
     num_retrieval_examples: int = 10

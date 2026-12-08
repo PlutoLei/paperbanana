@@ -12,6 +12,7 @@ from PIL import Image
 from tenacity import retry, stop_after_attempt, wait_exponential_jitter
 
 from paperbanana.providers.base import ImageGenProvider
+from paperbanana.providers.google_auth import create_genai_client, google_auth_available
 
 logger = structlog.get_logger()
 
@@ -25,14 +26,14 @@ class GoogleImagenGen(ImageGenProvider):
     """Google image generation via google-genai SDK.
 
     Supports two API paths:
-    - Gemini models (gemini-3-pro-image-preview): generate_content with response_modalities=["IMAGE"]
+    - Gemini models (gemini-3-pro-image): generate_content with response_modalities=["IMAGE"]
     - Imagen models (imagen-4.0-*): generate_images dedicated endpoint
     """
 
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "gemini-3-pro-image-preview",
+        model: str = "gemini-3-pro-image",
     ):
         self._api_key = api_key
         self._model = model
@@ -49,9 +50,7 @@ class GoogleImagenGen(ImageGenProvider):
     def _get_client(self):
         if self._client is None:
             try:
-                from google import genai
-
-                self._client = genai.Client(api_key=self._api_key)
+                self._client = create_genai_client(self._api_key)
             except ImportError:
                 raise ImportError(
                     "google-genai is required for Google Imagen provider. "
@@ -60,7 +59,7 @@ class GoogleImagenGen(ImageGenProvider):
         return self._client
 
     def is_available(self) -> bool:
-        return self._api_key is not None
+        return google_auth_available(self._api_key)
 
     @property
     def supported_ratios(self) -> list[str]:

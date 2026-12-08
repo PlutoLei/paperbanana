@@ -39,9 +39,9 @@ async def main():
 
     settings = Settings(
         vlm_provider="gemini",
-        vlm_model="gemini-3-flash-preview",
+        vlm_model="gemini-3.1-flash-lite",
         image_provider="google_imagen",
-        image_model="gemini-3-pro-image-preview",
+        image_model="gemini-3-pro-image",
         refinement_iterations=2,
     )
 

@@ -8,6 +8,16 @@ from paperbanana.core.config import Settings
 from paperbanana.providers.registry import ProviderRegistry
 
 
+@pytest.fixture(autouse=True)
+def _clear_vertex_env(monkeypatch):
+    for key in (
+        "GOOGLE_GENAI_USE_VERTEXAI",
+        "GOOGLE_CLOUD_PROJECT",
+        "GOOGLE_CLOUD_LOCATION",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+
 def test_create_gemini_vlm():
     """Test creating a Gemini VLM provider."""
     settings = Settings(
@@ -28,6 +38,28 @@ def test_create_google_imagen_gen():
     )
     gen = ProviderRegistry.create_image_gen(settings)
     assert gen.name == "google_imagen"
+
+
+def test_create_gemini_vlm_with_vertex_adc(monkeypatch):
+    monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "vertex-test-project")
+    settings = Settings(vlm_provider="gemini", google_api_key=None)
+
+    vlm = ProviderRegistry.create_vlm(settings)
+
+    assert vlm.name == "gemini"
+    assert vlm.is_available()
+
+
+def test_create_google_imagen_with_vertex_adc(monkeypatch):
+    monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "vertex-test-project")
+    settings = Settings(image_provider="google_imagen", google_api_key=None)
+
+    provider = ProviderRegistry.create_image_gen(settings)
+
+    assert provider.name == "google_imagen"
+    assert provider.is_available()
 
 
 def test_missing_google_api_key_raises_helpful_error():

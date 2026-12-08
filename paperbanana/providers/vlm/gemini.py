@@ -12,6 +12,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential_jitter
 
 from paperbanana.core.utils import image_to_base64
 from paperbanana.providers.base import VLMProvider
+from paperbanana.providers.google_auth import create_genai_client, google_auth_available
 
 logger = structlog.get_logger()
 
@@ -26,7 +27,7 @@ class GeminiVLM(VLMProvider):
     Free tier: https://makersuite.google.com/app/apikey
     """
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-3-flash-preview"):
+    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-3.1-flash-lite"):
         self._api_key = api_key
         self._model = model
         self._client = None
@@ -42,9 +43,7 @@ class GeminiVLM(VLMProvider):
     def _get_client(self):
         if self._client is None:
             try:
-                from google import genai
-
-                self._client = genai.Client(api_key=self._api_key)
+                self._client = create_genai_client(self._api_key)
             except ImportError:
                 raise ImportError(
                     "google-genai is required for Gemini provider. "
@@ -57,7 +56,7 @@ class GeminiVLM(VLMProvider):
         return bool(_THINKING_MODEL_RE.search(self._model.lower()))
 
     def is_available(self) -> bool:
-        return self._api_key is not None
+        return google_auth_available(self._api_key)
 
     @retry(stop=stop_after_attempt(8), wait=wait_exponential_jitter(initial=2, max=60), reraise=True)
     async def generate(
@@ -88,7 +87,6 @@ class GeminiVLM(VLMProvider):
         config = types.GenerateContentConfig(
             temperature=temperature,
             max_output_tokens=max_tokens,
-            thinking_config=types.ThinkingConfig(thinking_budget=4096),
         )
         if system_prompt:
             config.system_instruction = system_prompt

@@ -153,7 +153,9 @@ class DeferredVLMProvider(VLMProvider):
         return self._selected_model or "auto (pending)"
 
     def is_available(self) -> bool:
-        return self._settings.google_api_key is not None
+        from paperbanana.providers.google_auth import google_auth_available
+
+        return google_auth_available(self._settings.google_api_key)
 
     async def generate(
         self,

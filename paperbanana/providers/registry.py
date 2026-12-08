@@ -6,18 +6,20 @@ import structlog
 
 from paperbanana.core.config import Settings
 from paperbanana.providers.base import ImageGenProvider, VLMProvider
+from paperbanana.providers.google_auth import google_auth_available
 
 logger = structlog.get_logger()
 
 
 _API_KEY_HINTS = {
     "GOOGLE_API_KEY": (
-        "GOOGLE_API_KEY not found.\n\n"
+        "GOOGLE_API_KEY not found and Vertex AI is not configured.\n\n"
         "To fix this:\n"
-        "  1. Get a free API key at: https://makersuite.google.com/app/apikey\n"
-        "  2. Run: paperbanana setup\n\n"
-        "Or set it manually:\n"
-        "  export GOOGLE_API_KEY=your-key-here"
+        "  1. Configure Vertex AI ADC and set GOOGLE_GENAI_USE_VERTEXAI=true plus "
+        "GOOGLE_CLOUD_PROJECT, or\n"
+        "  2. Get an API key at https://makersuite.google.com/app/apikey and run "
+        "paperbanana setup.\n\n"
+        "API-key fallback: export GOOGLE_API_KEY=your-key-here"
     ),
     "OPENROUTER_API_KEY": (
         "OPENROUTER_API_KEY not found.\n\n"
@@ -94,7 +96,8 @@ class ProviderRegistry:
             return DeferredVLMProvider(settings)
 
         if provider == "gemini":
-            _validate_api_key(settings.google_api_key, "GOOGLE_API_KEY")
+            if not google_auth_available(settings.google_api_key):
+                _validate_api_key(settings.google_api_key, "GOOGLE_API_KEY")
             from paperbanana.providers.vlm.gemini import GeminiVLM
 
             return GeminiVLM(
@@ -191,7 +194,8 @@ class ProviderRegistry:
         logger.info("Creating image gen provider", provider=provider, model=settings.image_model)
 
         if provider == "google_imagen":
-            _validate_api_key(settings.google_api_key, "GOOGLE_API_KEY")
+            if not google_auth_available(settings.google_api_key):
+                _validate_api_key(settings.google_api_key, "GOOGLE_API_KEY")
             from paperbanana.providers.image_gen.google_imagen import GoogleImagenGen
 
             return GoogleImagenGen(
