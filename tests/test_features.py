@@ -963,10 +963,13 @@ async def test_openai_imagen_generate_returns_pil_image():
 
 
 def test_openai_imagen_size_mapping():
-    """OpenAIImageGen maps pixel dimensions to the correct OpenAI size strings."""
+    """Fixed-size OpenAI models map pixel dimensions to supported size strings.
+
+    gpt-image-2 (the default) accepts custom sizes; see the gpt-image-2 test below.
+    """
     from paperbanana.providers.image_gen.openai_imagen import OpenAIImageGen
 
-    gen = OpenAIImageGen(api_key="test-key")
+    gen = OpenAIImageGen(api_key="test-key", model="gpt-image-1.5")
 
     # Landscape
     assert gen._size_string(1792, 1024) == "1536x1024"
