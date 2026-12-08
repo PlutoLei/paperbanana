@@ -17,7 +17,7 @@ import structlog
 from pydantic import BaseModel, Field
 
 from paperbanana.agents.visualizer import VisualizerAgent
-from paperbanana.core.config import Settings
+from paperbanana.core.config import SECRET_FIELDS, Settings
 from paperbanana.core.pipeline import PaperBananaPipeline
 from paperbanana.core.types import (
     DiagramType,
@@ -348,12 +348,7 @@ class BenchmarkRunner:
             task=task,
             mode=mode,
             settings_snapshot=self.settings.model_dump(
-                exclude={
-                    "google_api_key",
-                    "openai_api_key",
-                    "openrouter_api_key",
-                    "anthropic_api_key",
-                }
+                exclude=set(SECRET_FIELDS)
             ),
             total_entries=len(entries),
             completed=len(completed),

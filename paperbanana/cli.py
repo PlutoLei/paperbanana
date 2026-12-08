@@ -27,7 +27,7 @@ from paperbanana.analytics import (
     render_markdown_summary,
     summarize_records,
 )
-from paperbanana.core.config import Settings
+from paperbanana.core.config import SECRET_FIELDS, Settings
 from paperbanana.core.logging import configure_logging
 from paperbanana.core.pipeline import PaperBananaPipeline
 from paperbanana.core.types import (
@@ -4750,17 +4750,9 @@ def show_config(
     else:
         settings = Settings()
 
-    # Fields containing sensitive secrets that should be masked
-    _secret_fields = {
-        "google_api_key",
-        "openrouter_api_key",
-        "openai_api_key",
-        "anthropic_api_key",
-    }
-
     data = settings.model_dump()
     # Mask sensitive values
-    for key in _secret_fields:
+    for key in SECRET_FIELDS:
         val = data.get(key)
         if val:
             data[key] = val[:4] + "****" + val[-4:] if len(val) > 8 else "****"

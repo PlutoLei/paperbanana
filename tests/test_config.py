@@ -162,3 +162,11 @@ def test_effective_image_model_atlas_override():
         atlascloud_image_model="google/imagen4-fast",
     )
     assert settings.effective_image_model == "google/imagen4-fast"
+
+
+def test_secret_fields_cover_every_api_key_setting():
+    """Every credential field is excluded from metadata / masked in show-config."""
+    from paperbanana.core.config import SECRET_FIELDS, Settings
+
+    api_key_fields = {name for name in Settings.model_fields if "api_key" in name}
+    assert api_key_fields <= SECRET_FIELDS

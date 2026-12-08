@@ -23,7 +23,7 @@ from paperbanana.agents.stylist import StylistAgent
 from paperbanana.agents.vanilla import VanillaAgent
 from paperbanana.agents.tikz_exporter import TikZExporterAgent
 from paperbanana.agents.visualizer import VisualizerAgent
-from paperbanana.core.config import Settings
+from paperbanana.core.config import SECRET_FIELDS, Settings
 from paperbanana.core.cost_tracker import CostTracker
 from paperbanana.core.diagram_ir import (
     extract_diagram_ir,
@@ -1254,14 +1254,7 @@ class PaperBananaPipeline:
             refinement_iterations=len(iterations),
             seed=self.settings.seed,
             config_snapshot=self.settings.model_dump(
-                exclude={
-                    "google_api_key",
-                    "openai_api_key",
-                    "openrouter_api_key",
-                    "anthropic_api_key",
-                    "atlascloud_api_key",
-                    "litellm_api_key",
-                }
+                exclude=set(SECRET_FIELDS)
             ),
         )
         metadata_dict = metadata.model_dump()
@@ -2051,14 +2044,7 @@ class PaperBananaPipeline:
             refinement_iterations=len(iterations),
             seed=self.settings.seed,
             config_snapshot=self.settings.model_dump(
-                exclude={
-                    "google_api_key",
-                    "openai_api_key",
-                    "openrouter_api_key",
-                    "anthropic_api_key",
-                    "atlascloud_api_key",
-                    "litellm_api_key",
-                }
+                exclude=set(SECRET_FIELDS)
             ),
         )
 
@@ -2396,7 +2382,7 @@ class PaperBananaPipeline:
             refinement_iterations=len(iterations),
             seed=self.settings.seed,
             config_snapshot=self.settings.model_dump(
-                exclude={"google_api_key", "openai_api_key", "openrouter_api_key"}
+                exclude=set(SECRET_FIELDS)
             ),
         )
 
@@ -2772,14 +2758,7 @@ class PaperBananaPipeline:
             refinement_iterations=start_iter + len(iterations),
             seed=self.settings.seed,
             config_snapshot=self.settings.model_dump(
-                exclude={
-                    "google_api_key",
-                    "openai_api_key",
-                    "openrouter_api_key",
-                    "anthropic_api_key",
-                    "atlascloud_api_key",
-                    "litellm_api_key",
-                }
+                exclude=set(SECRET_FIELDS)
             ),
         )
 

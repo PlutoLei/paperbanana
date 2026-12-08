@@ -66,6 +66,18 @@ RESOLUTION_MAP: dict[str, tuple[int, int]] = {
 }
 
 
+# Settings fields holding credentials: excluded from saved run metadata and
+# masked by `show-config`.
+SECRET_FIELDS = frozenset(
+    {
+        "google_api_key",
+        "openrouter_api_key",
+        "openai_api_key",
+        "atlascloud_api_key",
+        "anthropic_api_key",
+        "litellm_api_key",
+    }
+)
 class Settings(BaseSettings):
     """Main PaperBanana settings, loaded from env vars and config files."""
 
