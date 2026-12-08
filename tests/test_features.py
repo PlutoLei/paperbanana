@@ -123,6 +123,33 @@ def test_load_resume_state_with_iterations():
         assert state.last_description == "Revised desc v1"
 
 
+def test_load_resume_state_skips_failed_iteration_dir():
+    """A rolled-back iteration (only failure.json) is not treated as the latest."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        run_dir = Path(tmpdir) / "run_fail"
+        run_dir.mkdir()
+        (run_dir / "run_input.json").write_text(
+            json.dumps(
+                {
+                    "source_context": "ctx",
+                    "communicative_intent": "intent",
+                    "diagram_type": "methodology",
+                    "raw_data": None,
+                }
+            )
+        )
+        (run_dir / "iter_1").mkdir()
+        (run_dir / "iter_1" / "details.json").write_text(
+            json.dumps({"description": "d1", "critique": {"revised_description": "d2"}})
+        )
+        (run_dir / "iter_2").mkdir()
+        (run_dir / "iter_2" / "failure.json").write_text(json.dumps({"error": "boom"}))
+
+        state = load_resume_state(tmpdir, "run_fail")
+        assert state.last_iteration == 1
+        assert state.last_description == "d2"
+
+
 def test_load_resume_state_no_iterations():
     """load_resume_state falls back to planning.json when no iterations exist."""
     with tempfile.TemporaryDirectory() as tmpdir:
