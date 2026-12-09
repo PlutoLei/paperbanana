@@ -204,7 +204,7 @@ PaperBanana supports multiple VLM and image generation providers:
 | VLM (planning, critique) | OpenAI | `gpt-5.2` | Default |
 | Image Generation | OpenAI | `gpt-image-1.5` | Default |
 | VLM | Google Gemini | `gemini-3.1-flash-lite` | Vertex AI / API key |
-| Image Generation | Google Gemini | `gemini-3-pro-image` | Vertex AI / API key |
+| Image Generation | Google Gemini | `gemini-nano-banana-3` (Nano Banana 3) | Vertex AI / API key |
 | VLM | Atlas Cloud | `deepseek-ai/DeepSeek-V3-0324` | OpenAI-compatible chat endpoint |
 | Image Generation | Atlas Cloud | `openai/gpt-image-2/text-to-image` | Async prediction API |
 | VLM / Image | OpenRouter | Any supported model | Flexible routing |

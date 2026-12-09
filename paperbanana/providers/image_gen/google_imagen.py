@@ -16,6 +16,16 @@ from paperbanana.providers.google_auth import create_genai_client, google_auth_a
 
 logger = structlog.get_logger()
 
+_BACKOFF = wait_exponential_jitter(initial=2, max=60)
+
+
+def _retry_wait(retry_state) -> float:
+    """Backoff that waits out per-minute quota on 429 instead of burning retries in seconds."""
+    wait = _BACKOFF(retry_state)
+    if getattr(retry_state.outcome.exception(), "code", None) == 429:
+        return max(wait, 30.0)
+    return wait
+
 
 def _is_imagen_model(model: str) -> bool:
     """Check if the model uses the Imagen API (generate_images) vs Gemini (generate_content)."""
@@ -26,14 +36,14 @@ class GoogleImagenGen(ImageGenProvider):
     """Google image generation via google-genai SDK.
 
     Supports two API paths:
-    - Gemini models (gemini-3-pro-image): generate_content with response_modalities=["IMAGE"]
+    - Gemini models (gemini-nano-banana-3, gemini-3-pro-image): generate_content with response_modalities=["IMAGE"]
     - Imagen models (imagen-4.0-*): generate_images dedicated endpoint
     """
 
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "gemini-3-pro-image",
+        model: str = "gemini-nano-banana-3",
         base_url: Optional[str] = None,
     ):
         self._api_key = api_key
@@ -97,7 +107,7 @@ class GoogleImagenGen(ImageGenProvider):
             return "2K"
         return "4K"
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential_jitter(initial=2, max=60), reraise=True)
+    @retry(stop=stop_after_attempt(3), wait=_retry_wait, reraise=True)
     async def generate(
         self,
         prompt: str,

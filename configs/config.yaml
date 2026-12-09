@@ -8,7 +8,7 @@ vlm:
 
 image:
   provider: google_imagen
-  model: gemini-3-pro-image
+  model: gemini-nano-banana-3
   quality: auto
 
 # Pipeline settings

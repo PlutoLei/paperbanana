@@ -41,7 +41,7 @@ async def main():
         vlm_provider="gemini",
         vlm_model="gemini-3.1-flash-lite",
         image_provider="google_imagen",
-        image_model="gemini-3-pro-image",
+        image_model="gemini-nano-banana-3",
         refinement_iterations=2,
     )
 
